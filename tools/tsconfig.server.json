@@ -11,7 +11,8 @@
     "rootDir": "../src/server"
   },
   "include": [
-    "../src/server/**/*"
+    "../src/server/**/*",
+    "../src/server/**/*.json"
   ],
   "exclude": [],
   "references": [

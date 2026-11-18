@@ -14,7 +14,9 @@
     "prettier": "prettier --write .",
     "test:types": "tsc --build",
     "test:unit": "node --test \"src/**/*.test.ts\" \"scripts/**/*.test.ts\"",
-    "test": "npm run test:unit"
+    "test": "npm run test:unit",
+    "preview:local": "vite --config vite.preview.config.ts",
+    "generate": "node scripts/generate-puzzles.ts"
   },
   "engines": {
     "node": ">=24.0.0"

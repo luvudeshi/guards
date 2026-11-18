@@ -15,6 +15,9 @@
     },
     {
       "path": "./tools/tsconfig.vite.json"
+    },
+    {
+      "path": "./tools/tsconfig.scripts.json"
     }
   ]
 }

@@ -1,0 +1,28 @@
+/* Inline post view: tap-only, no scroll capture, fits the post's frame. */
+body { overflow: hidden; }
+.splash {
+  height: 100%;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+  align-items: center;
+  gap: 18px;
+  padding: 16px;
+  max-width: 720px;
+  margin: 0 auto;
+}
+.splash-art { height: 100%; max-height: 360px; display: grid; place-items: center; min-height: 0; }
+.thumb { width: 100%; height: 100%; max-height: 340px; }
+.thumb.placeholder { background: var(--floor); border: 2px solid var(--plaster); opacity: 0.4; }
+.splash-title { font-family: var(--serif); font-weight: 400; font-size: 30px; margin: 0; color: var(--plaster); }
+.splash-sub { margin: 4px 0 10px; color: var(--muted); max-width: 30em; }
+.splash-status { display: flex; align-items: center; gap: 8px; margin: 0 0 6px; color: var(--plaster); }
+.splash-status.streak { color: var(--amber); }
+.splash-play { margin-top: 8px; min-width: 160px; }
+
+@media (max-width: 460px) {
+  .splash { grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr) auto; gap: 10px; padding: 12px 16px; }
+  .splash-art { max-height: none; }
+  .splash-title { font-size: 26px; }
+  .splash-sub { margin-bottom: 4px; }
+  .splash-play { width: 100%; }
+}

@@ -6,9 +6,13 @@
     "entrypoints": {
       "default": {
         "inline": true,
-        "entry": "splash.html"
+        "entry": "splash.html",
+        "height": "tall"
       },
       "game": {
+        "entry": "game.html"
+      },
+      "_direct_launch": {
         "entry": "game.html"
       }
     }
@@ -17,26 +21,55 @@
     "dir": "dist/server",
     "entry": "index.cjs"
   },
+  "permissions": {
+    "redis": true,
+    "reddit": {
+      "enable": true,
+      "asUser": ["SUBMIT_COMMENT"]
+    }
+  },
+  "scheduler": {
+    "tasks": {
+      "daily-post": {
+        "endpoint": "/internal/scheduler/daily-post",
+        "cron": "0 0 * * *"
+      }
+    }
+  },
   "menu": {
     "items": [
       {
-        "label": "Create a new post",
-        "description": "guards-game",
+        "label": "Guards: post today's gallery",
+        "description": "Creates today's daily puzzle post if it doesn't exist yet",
         "location": "subreddit",
         "forUserType": "moderator",
-        "endpoint": "/internal/menu/post-create"
+        "endpoint": "/internal/menu/post-today"
       },
       {
-        "label": "Example form",
-        "description": "Show a simple form",
+        "label": "Guards: post a puzzle by number",
+        "description": "Seed or re-post any puzzle from the bank",
         "location": "subreddit",
         "forUserType": "moderator",
-        "endpoint": "/internal/menu/example-form"
+        "endpoint": "/internal/menu/post-number"
       }
     ]
   },
   "forms": {
-    "exampleForm": "/internal/form/example-submit"
+    "postNumberForm": "/internal/form/post-number-submit"
+  },
+  "settings": {
+    "subreddit": {
+      "flairEnabled": {
+        "type": "boolean",
+        "label": "Let players opt in to a streak flair (e.g. \"📷 Guard · 7-day streak\")",
+        "defaultValue": false
+      },
+      "timeTravelDays": {
+        "type": "number",
+        "label": "Playtest only: shift the game clock by this many days (0 in production)",
+        "defaultValue": 0
+      }
+    }
   },
   "triggers": {
     "onAppInstall": "/internal/triggers/on-app-install"

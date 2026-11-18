@@ -1,22 +1,21 @@
 import { Hono } from 'hono';
 import type { UiResponse } from '@devvit/web/shared';
-
-type ExampleFormValues = {
-  message?: string;
-};
+import { createPuzzlePost } from '../core/post.ts';
 
 export const forms = new Hono();
 
-forms.post('/example-submit', async (c) => {
-  const { message } = await c.req.json<ExampleFormValues>();
-  const trimmedMessage = typeof message === 'string' ? message.trim() : '';
-
-  return c.json<UiResponse>(
-    {
-      showToast: trimmedMessage
-        ? `Form says: ${trimmedMessage}`
-        : 'Form submitted with no message',
-    },
-    200
-  );
+forms.post('/post-number-submit', async (c) => {
+  const { n, force } = await c.req.json<{ n?: number; force?: boolean }>();
+  const num = Math.floor(Number(n));
+  if (!Number.isFinite(num) || num < 1) return c.json<UiResponse>({ showToast: 'Enter a puzzle number of 1 or more.' });
+  try {
+    const p = await createPuzzlePost(num, { force: force === true });
+    return c.json<UiResponse>({
+      showToast: p.existed ? `Guards #${num} already exists.` : { text: `Posted Guards #${num}.`, appearance: 'success' },
+      navigateTo: p.url,
+    });
+  } catch (e) {
+    console.error('[guards] post-number', e);
+    return c.json<UiResponse>({ showToast: `Couldn't post #${num}. Check the logs.` });
+  }
 });

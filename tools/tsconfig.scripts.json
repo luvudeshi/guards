@@ -1,0 +1,25 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "lib": [
+      "ES2023"
+    ],
+    "types": [
+      "node"
+    ],
+    "outDir": "../dist/types/scripts",
+    "tsBuildInfoFile": "../dist/types/scripts/tsconfig.tsbuildinfo",
+    "rootDir": ".."
+  },
+  "include": [
+    "../scripts/**/*"
+  ],
+  "references": [
+    {
+      "path": "./tsconfig.geometry.json"
+    },
+    {
+      "path": "./tsconfig.shared.json"
+    }
+  ]
+}

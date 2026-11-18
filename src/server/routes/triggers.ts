@@ -1,30 +1,18 @@
 import { Hono } from 'hono';
 import type { OnAppInstallRequest, TriggerResponse } from '@devvit/web/shared';
-import { context } from '@devvit/web/server';
-import { createPost } from '../core/post';
+import { createPuzzlePost, todayNumber } from '../core/post.ts';
 
 export const triggers = new Hono();
 
+/** On install, post today's puzzle so the community has something to play right away. */
 triggers.post('/on-app-install', async (c) => {
+  const input = await c.req.json<OnAppInstallRequest>();
   try {
-    const post = await createPost();
-    const input = await c.req.json<OnAppInstallRequest>();
-
-    return c.json<TriggerResponse>(
-      {
-        status: 'success',
-        message: `Post created in subreddit ${context.subredditName} with id ${post.id} (trigger: ${input.type})`,
-      },
-      200
-    );
-  } catch (error) {
-    console.error(`Error creating post: ${error}`);
-    return c.json<TriggerResponse>(
-      {
-        status: 'error',
-        message: 'Failed to create post',
-      },
-      400
-    );
+    const n = await todayNumber();
+    const p = await createPuzzlePost(n);
+    return c.json<TriggerResponse>({ status: 'success', message: `Guards #${n} ${p.existed ? 'already posted' : 'posted'} (${input.type})` });
+  } catch (e) {
+    console.error('[guards] install post failed', e);
+    return c.json<TriggerResponse>({ status: 'error', message: 'Failed to create the first post' }, 400);
   }
 });

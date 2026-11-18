@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "guards-preview",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["run", "preview:local"],
+      "port": 7474
+    }
+  ]
+}
