@@ -1,194 +1,248 @@
 /**
- * Renders the project thumbnail (3:2) with the game's own visibility engine, so
- * every lit area and shadow is exact. Writes assets/thumbnail.svg + .html; the
- * PNG is made with headless Chrome (see README).
+ * Renders the project thumbnail (3:2): a clip-art museum with raised walls, lit by
+ * the game's own visibility engine (every lit area and shadow is exact).
+ * Writes assets/thumbnail.svg + .html; the PNG is made with headless Chrome (see README).
  *
  *   node scripts/thumbnail.ts
  */
 import { writeFileSync } from 'node:fs';
 import {
   type Pt,
-  buildSamples,
-  coverageFromMasks,
-  displayPercent,
   galleryFromJson,
   normalizeGallery,
   pointInGallery,
   validateGallery,
   visibilityPolygon,
-  visibleMask,
   visContains,
 } from '../src/geometry/index.ts';
 
 const W = 1500;
 const H = 1000;
-const S = 48; // px per unit
-const OX = 650;
-const OY = 212;
+const S = 58; // px per unit
+const OX = 92;
+const OY = 168;
+const WALL_H = 34; // extrusion height in px
+const T = 0.34; // outer wall thickness in units
 
-// A small museum: main hall, east wing, south gallery, south-east room.
+const X = (x: number) => +(OX + x * S).toFixed(2);
+const Y = (y: number) => +(OY + y * S).toFixed(2);
+
+// An L-shaped museum; the empty notch top-left holds the wordmark.
+// Free-standing partitions and plinths are holes in the floor polygon.
+const box = (x1: number, y1: number, x2: number, y2: number): [number, number][] => [
+  [x1, y1], [x2, y1], [x2, y2], [x1, y2],
+];
+const holes = [
+  box(12, 6.2, 19, 6.7), // long partition across the big hall
+  box(6.2, 8.2, 6.7, 11.6), // divider in the west gallery
+  box(14.6, 9.0, 15.1, 12.2), // divider in the south gallery
+  box(16.6, 2.2, 17.6, 3.2), // plinth
+  box(2.6, 8.9, 3.6, 9.9), // plinth
+];
 const gallery = normalizeGallery(
   galleryFromJson({
-    outer: [
-      [0, 0], [8, 0], [8, 2], [10, 2], [10, 0], [16, 0], [16, 5], [14, 5], [14, 7], [16, 7],
-      [16, 12], [8, 12], [8, 7], [12, 7], [12, 5], [10, 5], [10, 4], [8, 4], [8, 6], [4, 6],
-      [4, 8], [5, 8], [5, 12], [0, 12], [0, 8], [2, 8], [2, 6], [0, 6],
-    ],
-    holes: [
-      [[5, 2], [6, 2], [6, 3], [5, 3]],
-      [[12.5, 9], [13.5, 9], [13.5, 10], [12.5, 10]],
-    ],
+    outer: [[10, 0], [22, 0], [22, 13], [0, 13], [0, 5.5], [10, 5.5]],
+    holes,
   }),
 );
 const problems = validateGallery(gallery);
 if (problems.length) throw new Error(problems.join('; '));
 
 const cams: Pt[] = [
-  { x: 1.3, y: 1.1 },
-  { x: 9.2, y: 10.6 },
+  { x: 11.5, y: 4.3 },
+  { x: 4.3, y: 11.4 },
 ];
-const tap: Pt = { x: 13.6, y: 2.4 };
+const tap: Pt = { x: 19.4, y: 10.6 };
 for (const c of [...cams, tap]) if (!pointInGallery(c, gallery, 0.12)) throw new Error(`camera outside ${c.x},${c.y}`);
-
 const vps = cams.map((c) => visibilityPolygon(gallery, c));
-const samples = buildSamples(gallery);
-const pct = displayPercent(coverageFromMasks(vps.map((vp) => visibleMask(vp, samples)), samples));
-
-const X = (x: number) => +(OX + x * S).toFixed(2);
-const Y = (y: number) => +(OY + y * S).toFixed(2);
-const path = (ring: Pt[]) => `M${ring.map((p) => `${X(p.x)} ${Y(p.y)}`).join(' L')} Z`;
-const floorPath = [gallery.outer, ...gallery.holes].map(path).join(' ');
-
 const lit = (p: Pt) => vps.some((vp) => visContains(vp, p));
 
-// Framed paintings hung just inside the walls: [x1, y1, x2, y2] in units.
-const PAINT = ['#8A3A34', '#B8914A', '#3E7A72', '#3A568F', '#7C8F5C', '#94627E'];
-const paintings: [number, number, number, number][] = [
-  [2.6, 0.16, 4.2, 0.42],
-  [6.2, 0.16, 7.3, 0.42],
-  [11.0, 0.16, 12.6, 0.42],
-  [14.0, 0.16, 15.3, 0.42],
-  [15.58, 1.4, 15.84, 3.2],
-  [0.16, 9.0, 0.42, 10.8],
-  [9.4, 11.58, 11.2, 11.84],
-  [13.2, 11.58, 14.9, 11.84],
-  [1.4, 11.58, 3.6, 11.84],
+const path = (ring: Pt[], dy = 0) => `M${ring.map((p) => `${X(p.x)} ${Y(p.y) + dy}`).join(' L')} Z`;
+const floorPath = [gallery.outer, ...gallery.holes].map((r) => path(r)).join(' ');
+
+// --- Walls as boxes: outer edges thickened, holes as they are. -------------------------------
+type Box = { x1: number; y1: number; x2: number; y2: number };
+const boxes: Box[] = [];
+const ring = gallery.outer;
+for (let i = 0; i < ring.length; i++) {
+  const a = ring[i]!;
+  const b = ring[(i + 1) % ring.length]!;
+  boxes.push({
+    x1: Math.min(a.x, b.x) - T / 2,
+    x2: Math.max(a.x, b.x) + T / 2,
+    y1: Math.min(a.y, b.y) - T / 2,
+    y2: Math.max(a.y, b.y) + T / 2,
+  });
+}
+for (const h of gallery.holes) {
+  const xs = h.map((p) => p.x);
+  const ys = h.map((p) => p.y);
+  boxes.push({ x1: Math.min(...xs), x2: Math.max(...xs), y1: Math.min(...ys), y2: Math.max(...ys) });
+}
+// Back to front: a box whose front face is lower on screen is drawn later.
+boxes.sort((p, q) => p.y2 - q.y2 || p.x1 - q.x1);
+const OUT = '#0A1124';
+const WX = 42;
+const WY = 300;
+const wallSvg = boxes
+  .map((b) => {
+    const x = X(b.x1);
+    const w = (b.x2 - b.x1) * S;
+    const front = `<rect x="${x}" y="${Y(b.y2) - WALL_H}" width="${w}" height="${WALL_H}" fill="url(#wallFront)" stroke="${OUT}" stroke-width="3" stroke-linejoin="round"/>`;
+    const top = `<rect x="${x}" y="${Y(b.y1) - WALL_H}" width="${w}" height="${(b.y2 - b.y1) * S}" fill="#FFF4DC" stroke="${OUT}" stroke-width="3" stroke-linejoin="round"/>`;
+    return front + top;
+  })
+  .join('\n  ');
+// Second pass: tops only, without outlines, to hide seams where boxes meet.
+const seamSvg = boxes
+  .map((b) => `<rect x="${X(b.x1) + 1.5}" y="${Y(b.y1) - WALL_H + 1.5}" width="${(b.x2 - b.x1) * S - 3}" height="${(b.y2 - b.y1) * S - 3}" fill="#FFF4DC"/>`)
+  .join('');
+
+// --- Paintings on the inner faces of the north walls (visible in this view). -----------------
+const PAINT = ['#E2483D', '#2FA39A', '#F2B233', '#4C6FE0', '#9B59B6', '#58B368'];
+const paintings: [number, number, number][] = [
+  // x1, x2, wall y (north wall of a room: painting hangs on its front face)
+  [12.6, 14.2, 0], [15.2, 16.4, 0], [18.6, 20.6, 0],
+  [1.2, 2.8, 5.5], [3.8, 5.4, 5.5], [7.0, 8.6, 5.5],
+  [12.8, 14.4, 6.7], [16.0, 17.8, 6.7],
 ];
 const paintingSvg = paintings
-  .map(([x1, y1, x2, y2], i) => {
-    const c = { x: (x1 + x2) / 2, y: (y1 + y2) / 2 };
-    const dim = lit(c) ? '' : ' opacity="0.38"';
-    return `<g${dim}><rect x="${X(x1) - 3}" y="${Y(y1) - 3}" width="${(x2 - x1) * S + 6}" height="${(y2 - y1) * S + 6}" rx="2" fill="#C9A76A"/>` +
-      `<rect x="${X(x1)}" y="${Y(y1)}" width="${(x2 - x1) * S}" height="${(y2 - y1) * S}" fill="${PAINT[i % PAINT.length]}"/></g>`;
+  .map(([x1, x2, wy], i) => {
+    const yb = Y(wy + (wy === 6.7 ? 0 : T / 2)); // bottom of the wall's front face
+    const h = WALL_H - 9;
+    const lightOn = lit({ x: (x1 + x2) / 2, y: wy + 0.6 });
+    return `<g${lightOn ? '' : ' opacity="0.45"'}><rect x="${X(x1)}" y="${yb - h - 4}" width="${(x2 - x1) * S}" height="${h}" rx="1.5" fill="#C99A4A" stroke="${OUT}" stroke-width="2"/>` +
+      `<rect x="${X(x1) + 3.5}" y="${yb - h - 0.5}" width="${(x2 - x1) * S - 7}" height="${h - 7}" fill="${PAINT[i % PAINT.length]}"/></g>`;
   })
-  .join('\n    ');
+  .join('\n  ');
 
+// --- Light. ------------------------------------------------------------------------------------
 const lightDefs = cams
   .map(
-    (c, i) => `<radialGradient id="l${i}" cx="${X(c.x)}" cy="${Y(c.y)}" r="${S * 11}" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#FFE6B8"/>
-      <stop offset="0.18" stop-color="#FFC273"/>
-      <stop offset="0.55" stop-color="#E0924D"/>
-      <stop offset="1" stop-color="#8E5634"/>
+    (c, i) => `<radialGradient id="l${i}" cx="${X(c.x)}" cy="${Y(c.y)}" r="${S * 12}" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#FFF9E0"/>
+      <stop offset="0.1" stop-color="#FFE485"/>
+      <stop offset="0.38" stop-color="#FFB53F"/>
+      <stop offset="0.75" stop-color="#F07B2C"/>
+      <stop offset="1" stop-color="#C9541F"/>
     </radialGradient>`,
   )
   .join('\n    ');
 const lightSvg = vps.map((vp, i) => `<path d="${path(vp.pts)}" fill="url(#l${i})"/>`).join('\n    ');
 const overlapSvg = vps
-  .map((vp) => `<path d="${path(vp.pts)}" fill="#FFD9A0" opacity="0.22" style="mix-blend-mode:screen"/>`)
+  .map((vp) => `<path d="${path(vp.pts)}" fill="#FFF0B0" opacity="0.28" style="mix-blend-mode:screen"/>`)
   .join('\n    ');
 
-const camera = (c: Pt, r = 21) => `<g>
-      <circle cx="${X(c.x)}" cy="${Y(c.y) + 5}" r="${r + 2}" fill="#050A16" opacity="0.55"/>
-      <circle cx="${X(c.x)}" cy="${Y(c.y)}" r="${r}" fill="#EFE4CC"/>
-      <circle cx="${X(c.x)}" cy="${Y(c.y)}" r="${r * 0.62}" fill="#1A2540"/>
-      <circle cx="${X(c.x)}" cy="${Y(c.y)}" r="${r * 0.3}" fill="#FFB65C"/>
-      <circle cx="${X(c.x) - r * 0.1}" cy="${Y(c.y) - r * 0.12}" r="${r * 0.1}" fill="#FFF3DC"/>
-    </g>`;
+// --- Cameras: little dome cameras with a glowing lens. ------------------------------------------
+const camera = (c: Pt) => {
+  const x = X(c.x);
+  const y = Y(c.y);
+  return `<g transform="translate(${x} ${y}) scale(1.45) translate(${-x} ${-y})">
+    <circle cx="${x}" cy="${y}" r="64" fill="url(#bloom)"/>
+    <ellipse cx="${x}" cy="${y + 7}" rx="27" ry="11" fill="${OUT}" opacity="0.45"/>
+    <ellipse cx="${x}" cy="${y + 2}" rx="25" ry="10" fill="#C9B48A" stroke="${OUT}" stroke-width="3"/>
+    <path d="M${x - 21} ${y + 1} A21 21 0 0 1 ${x + 21} ${y + 1} Z" fill="#FFF4DC" stroke="${OUT}" stroke-width="3" stroke-linejoin="round"/>
+    <circle cx="${x + 3}" cy="${y - 7}" r="9.5" fill="#1B2547" stroke="${OUT}" stroke-width="2.5"/>
+    <circle cx="${x + 3}" cy="${y - 7}" r="5" fill="#FFC14D"/>
+    <circle cx="${x + 1}" cy="${y - 9.5}" r="2.2" fill="#FFFFFF"/>
+    <path d="M${x - 13} ${y - 9} A15 15 0 0 1 ${x - 4} ${y - 16}" fill="none" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round" opacity="0.9"/>
+  </g>`;
+};
 
-// Pips: two cameras used, par 3.
-const pip = (x: number, y: number, on: boolean) =>
-  on
-    ? `<circle cx="${x}" cy="${y}" r="15" fill="#EFE4CC"/><circle cx="${x}" cy="${y}" r="9" fill="#1A2540"/><circle cx="${x}" cy="${y}" r="4.5" fill="#FFB65C"/>`
-    : `<circle cx="${x}" cy="${y}" r="13.5" fill="none" stroke="#EFE4CC" stroke-width="3" stroke-dasharray="5 4.4" opacity="0.7"/>`;
+// --- Background sunburst and sparkles. --------------------------------------------------------
+const CX = X(13);
+const CY = Y(7);
+const rays: string[] = [];
+const N = 28;
+for (let i = 0; i < N; i += 2) {
+  const a0 = (i / N) * Math.PI * 2;
+  const a1 = ((i + 1) / N) * Math.PI * 2;
+  const R = 1600;
+  rays.push(`M${CX} ${CY} L${(CX + Math.cos(a0) * R).toFixed(1)} ${(CY + Math.sin(a0) * R).toFixed(1)} L${(CX + Math.cos(a1) * R).toFixed(1)} ${(CY + Math.sin(a1) * R).toFixed(1)} Z`);
+}
+const sparkle = (x: number, y: number, r: number, c: string) =>
+  `<path d="M${x} ${y - r} Q${x + r * 0.16} ${y - r * 0.16} ${x + r} ${y} Q${x + r * 0.16} ${y + r * 0.16} ${x} ${y + r} Q${x - r * 0.16} ${y + r * 0.16} ${x - r} ${y} Q${x - r * 0.16} ${y - r * 0.16} ${x} ${y - r} Z" fill="${c}"/>`;
 
 const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
   <defs>
-    <radialGradient id="bg" cx="${W * 0.62}" cy="${H * 0.5}" r="${W * 0.75}" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#15223F"/>
-      <stop offset="1" stop-color="#080F1F"/>
+    <radialGradient id="bg" cx="${CX}" cy="${CY}" r="${W * 0.8}" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#2A3F7A"/>
+      <stop offset="0.55" stop-color="#16244D"/>
+      <stop offset="1" stop-color="#0A1230"/>
     </radialGradient>
-    <pattern id="hatch" width="18" height="18" patternUnits="userSpaceOnUse" patternTransform="rotate(-45)">
-      <rect width="18" height="18" fill="#14223D"/>
-      <rect width="18" height="6.5" fill="#060C1B"/>
+    <radialGradient id="rayFade" cx="${CX}" cy="${CY}" r="${W * 0.75}" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.10"/>
+      <stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="bloom">
+      <stop offset="0" stop-color="#FFFBE6" stop-opacity="0.95"/>
+      <stop offset="0.35" stop-color="#FFE08A" stop-opacity="0.45"/>
+      <stop offset="1" stop-color="#FFC14D" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="wallFront" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#F1DDB4"/>
+      <stop offset="1" stop-color="#D2B47F"/>
+    </linearGradient>
+    <linearGradient id="word" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFF8E6"/>
+      <stop offset="1" stop-color="#FFD98A"/>
+    </linearGradient>
+    <pattern id="hatch" width="16" height="16" patternUnits="userSpaceOnUse" patternTransform="rotate(-45)">
+      <rect width="16" height="16" fill="#22336A"/>
+      <rect width="16" height="6" fill="#111B3D"/>
     </pattern>
-    <filter id="soft" x="-20%" y="-20%" width="140%" height="140%">
-      <feGaussianBlur stdDeviation="14"/>
-    </filter>
+    <filter id="soft" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="16"/></filter>
     <clipPath id="floor"><path d="${floorPath}" clip-rule="evenodd"/></clipPath>
     ${lightDefs}
   </defs>
 
   <rect width="${W}" height="${H}" fill="url(#bg)"/>
+  <path d="${rays.join(' ')}" fill="url(#rayFade)"/>
+  ${sparkle(1405, 92, 22, '#FFE07A')}
+  ${sparkle(1452, 150, 11, '#FFF4DC')}
+  ${sparkle(718, 70, 13, '#FFF4DC')}
+  ${sparkle(60, 560, 14, '#FFE07A')}
 
-  <!-- floor plan shadow, then floor -->
-  <path d="${floorPath}" fill-rule="evenodd" fill="#02050D" opacity="0.7" transform="translate(0 18)" filter="url(#soft)"/>
+  <!-- building shadow -->
+  <path d="${path(gallery.outer)}" fill="#030714" opacity="0.75" transform="translate(14 30)" filter="url(#soft)"/>
+  <!-- outer plinth edge so the building reads as one sticker -->
+  <path d="${path(gallery.outer)}" fill="none" stroke="${OUT}" stroke-width="${T * S + 16}" stroke-linejoin="round" transform="translate(0 ${-WALL_H / 2 + 4})"/>
+
+  <!-- floor: dark hatch, then exact light -->
   <path d="${floorPath}" fill-rule="evenodd" fill="url(#hatch)"/>
-
-  <!-- light: exact visibility polygons from the game's geometry engine -->
   <g clip-path="url(#floor)">
     ${lightSvg}
     ${overlapSvg}
   </g>
 
-  <!-- paintings -->
+  <!-- cameras sit on the floor, walls in front of them are drawn later -->
+  ${cams.map(camera).join('\n  ')}
+
+  <!-- tap ripple: placing one more camera -->
   <g>
-    ${paintingSvg}
+    <circle cx="${X(tap.x)}" cy="${Y(tap.y)}" r="44" fill="none" stroke="#FFF4DC" stroke-width="3" opacity="0.3"/>
+    <circle cx="${X(tap.x)}" cy="${Y(tap.y)}" r="30" fill="none" stroke="#FFF4DC" stroke-width="3.5" opacity="0.6"/>
+    <circle cx="${X(tap.x)}" cy="${Y(tap.y)}" r="15" fill="#FFF4DC" stroke="${OUT}" stroke-width="3"/>
   </g>
 
-  <!-- walls: a darker extrusion under the cream line gives the clip-art depth -->
-  <path d="${floorPath}" fill="none" stroke="#8C7C5E" stroke-width="15" stroke-linejoin="round" stroke-linecap="round" transform="translate(0 6)"/>
-  <path d="${floorPath}" fill="none" stroke="#EFE4CC" stroke-width="15" stroke-linejoin="round" stroke-linecap="round"/>
-  ${gallery.holes.map((h) => `<path d="${path(h)}" fill="#1E2C4B"/>`).join('\n  ')}
+  <!-- raised walls -->
+  ${wallSvg}
+  ${seamSvg}
+  ${paintingSvg}
 
-  <!-- cameras -->
-  ${cams.map((c) => camera(c)).join('\n  ')}
-
-  <!-- a camera being placed in the dark wing -->
-  <g>
-    <circle cx="${X(tap.x)}" cy="${Y(tap.y)}" r="58" fill="none" stroke="#EFE4CC" stroke-width="2.5" opacity="0.22"/>
-    <circle cx="${X(tap.x)}" cy="${Y(tap.y)}" r="40" fill="none" stroke="#EFE4CC" stroke-width="3" opacity="0.45"/>
-    <circle cx="${X(tap.x)}" cy="${Y(tap.y)}" r="21" fill="#0C1426" stroke="#EFE4CC" stroke-width="3.5" stroke-dasharray="7 5.5"/>
-    <circle cx="${X(tap.x)}" cy="${Y(tap.y)}" r="5" fill="#EFE4CC"/>
+  <!-- wordmark: navy outline around a stacked amber extrusion, cream face -->
+  <g transform="rotate(-4 340 260)" font-family="Rockwell, 'Iowan Old Style', serif" font-weight="800" font-size="160" letter-spacing="-3">
+    <text x="${WX + 14}" y="${WY + 18}" fill="${OUT}" stroke="${OUT}" stroke-width="20" stroke-linejoin="round">Guards</text>
+    <text x="${WX}" y="${WY}" fill="${OUT}" stroke="${OUT}" stroke-width="20" stroke-linejoin="round">Guards</text>
+    ${Array.from({ length: 14 }, (_, k) => 14 - k).map((d) => `<text x="${WX + d}" y="${WY + d * 1.2}" fill="${d > 10 ? '#A9471A' : '#D9682A'}">Guards</text>`).join('\n    ')}
+    <text x="${WX}" y="${WY}" fill="url(#word)" stroke="${OUT}" stroke-width="5" stroke-linejoin="round" paint-order="stroke">Guards</text>
   </g>
-
-  <!-- wordmark and copy -->
-  <g font-family="'Iowan Old Style', 'Charter', Georgia, serif" fill="#EFE4CC">
-    <text x="86" y="332" font-size="148" font-weight="700" letter-spacing="-2">Guards</text>
-  </g>
-  <g font-family="'Avenir Next', Avenir, 'Helvetica Neue', sans-serif" font-weight="500" fill="#C9BA9C" font-size="33">
-    <text x="92" y="404">Light every corner of the</text>
-    <text x="92" y="446">museum with the fewest</text>
-    <text x="92" y="488">cameras you can.</text>
-  </g>
-
-  <g transform="translate(92 572)">
-    ${pip(15, 0, true)}${pip(55, 0, true)}${pip(95, 0, false)}
-    <text x="130" y="11" font-family="'Avenir Next', Avenir, sans-serif" font-weight="600" font-size="30" fill="#EFE4CC">par 3</text>
-  </g>
-  <g transform="translate(92 630)">
-    <rect width="360" height="14" rx="7" fill="#1C2A4A"/>
-    <rect width="${(360 * pct) / 100}" height="14" rx="7" fill="#FFB65C"/>
-    <text y="58" font-family="'Avenir Next', Avenir, sans-serif" font-weight="600" font-size="30" fill="#FFB65C">${pct}% lit</text>
-  </g>
-
-  <text x="92" y="788" font-family="'Avenir Next', Avenir, sans-serif" font-weight="500" font-size="25" fill="#7F8DAD">A new gallery every day on Reddit</text>
 </svg>
 `;
 
 writeFileSync('assets/thumbnail.svg', svg);
 writeFileSync(
   'assets/thumbnail.html',
-  `<!doctype html><meta charset="utf-8"><style>html,body{margin:0;background:#080F1F}svg{display:block}</style>${svg}`,
+  `<!doctype html><meta charset="utf-8"><style>html,body{margin:0;background:#0A1230}svg{display:block}</style>${svg}`,
 );
-console.log(`coverage ${pct}%`);
+console.log('ok');
