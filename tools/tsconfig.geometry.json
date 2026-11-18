@@ -1,0 +1,18 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "lib": [
+      "ES2023"
+    ],
+    "types": [],
+    "outDir": "../dist/types/geometry",
+    "tsBuildInfoFile": "../dist/types/geometry/tsconfig.tsbuildinfo",
+    "rootDir": "../src/geometry"
+  },
+  "include": [
+    "../src/geometry/**/*"
+  ],
+  "exclude": [
+    "../src/geometry/**/*.test.ts"
+  ]
+}
