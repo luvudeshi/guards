@@ -189,6 +189,10 @@ duplicates, more than 44 vertices, or a floor area outside 40–190 are rejected
 days draw from the XL families, because plain combs and spirals at that size are just
 "one camera per pocket" (freedom 0.6+).
 
+The bank in the repo keeps days 1–7 from the first run, because those were already posted in the
+playtest subreddit and a post's floor plan must match the bank. Days 8+ come from the run with
+weekly family variety. Regenerating replaces all 70 days, so re-post any days you've already posted.
+
 The optimum is exact over the candidate grid. A continuous placement can occasionally
 beat it; the game accepts that, says so, and logs it.
 
