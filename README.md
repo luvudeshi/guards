@@ -206,8 +206,10 @@ Events are defined in `src/client/lib/analytics.ts`:
 | shared, streak_extended, hint_used | `Journey.Interaction` |
 | finish | `Journey.End { complete, game: { win, score } }` |
 
-Journeys only record after Reddit allowlists the app; until then receipts say
-`JOURNEY_RECEIPT_DENIED_NOT_ALLOWLISTED`.
+Journeys are never recorded for playtest versions: the playtest log prints
+`Telemetry event dropped: event was valid, but Journey telemetry is not recorded for playtest app versions`
+for each event, which confirms the wiring. Uploaded (non-playtest) versions record once Reddit
+allowlists the app; until then receipts say `JOURNEY_RECEIPT_DENIED_NOT_ALLOWLISTED`.
 
 ## Accessibility and feel
 
@@ -222,10 +224,11 @@ Journeys only record after Reddit allowlists the app; until then receipts say
 
 ## Hackathon submission checklist
 
-- [ ] `npx devvit upload` succeeds; the app is private and installed on the test subreddit
+- [x] `npx devvit upload` succeeds; the app is private and installed on the test subreddit
 - [ ] Full daily loop verified (see above), including scheduler logs
-- [ ] App icon (1024×1024 PNG) added to `devvit.json` → `marketingAssets.icon`
-- [ ] Journeys allowlisting requested; receipts checked in playtest logs
+- [x] App icon (1024×1024 PNG) added to `devvit.json` → `marketingAssets.icon`
+- [x] Journeys wiring verified in playtest logs (events valid; playtest versions are never recorded)
+- [ ] Journeys allowlisting requested
 - [ ] Public demo post: a post in the demo subreddit that explains itself (the inline card
       says what to do; the first visit plays the tutorial)
 - [ ] App listing link (developers.reddit.com/apps/guards-game) in the Devpost submission
