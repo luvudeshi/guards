@@ -83,5 +83,8 @@
   },
   "marketingAssets": {
     "icon": "assets/icon.png"
+  },
+  "dev": {
+    "subreddit": "guards_game_dev"
   }
 }
