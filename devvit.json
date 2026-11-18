@@ -28,7 +28,8 @@
       "asUser": [
         "SUBMIT_COMMENT"
       ]
-    }
+    },
+    "journeys": true
   },
   "scheduler": {
     "tasks": {

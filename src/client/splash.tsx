@@ -7,6 +7,7 @@ import { type InitResponse, MAX_LOCKINS, MEDAL_NAME } from '../shared/api.ts';
 import { expand, postData } from './lib/devvit.ts';
 import { api } from './lib/api.ts';
 import { FlameGlyph, MedalBadge } from './components/bits.tsx';
+import { track } from './lib/analytics.ts';
 
 type Shape = { outer: [number, number][]; holes?: [number, number][][] };
 
@@ -46,7 +47,9 @@ function Splash() {
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
-    api.init().then(setInit).catch(() => setFailed(true));
+    api.init()
+      .then((r) => { setInit(r); track({ name: 'app_ready' }); })
+      .catch(() => setFailed(true));
   }, []);
 
   const n = init?.puzzle.n ?? pd?.n;

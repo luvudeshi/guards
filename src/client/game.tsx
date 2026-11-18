@@ -87,6 +87,7 @@ function App() {
   const onChange = useCallback((b: Board) => {
     setTick((t) => t + 1);
     if (b.complete && !wasComplete.current) {
+      track({ name: 'lit_100', cameras: b.cameras.length });
       setBloom((x) => x + 1);
       sfxBloom();
       setHint(null);
