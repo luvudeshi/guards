@@ -196,6 +196,19 @@ weekly family variety. Regenerating replaces all 70 days, so re-post any days yo
 The optimum is exact over the candidate grid. A continuous placement can occasionally
 beat it; the game accepts that, says so, and logs it.
 
+## Thumbnail
+
+`assets/thumbnail.png` (3000×2000, 3:2) is drawn with the game's own visibility engine, so every
+lit area and shadow is exact. Regenerate it with:
+
+```bash
+node scripts/thumbnail.ts
+```
+
+```bash
+"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --headless=new --hide-scrollbars --window-size=1500,1000 --force-device-scale-factor=2 --screenshot="$PWD/assets/thumbnail.png" "file://$PWD/assets/thumbnail.html"
+```
+
 ## Analytics (Devvit Journeys)
 
 Events are defined in `src/client/lib/analytics.ts`:
