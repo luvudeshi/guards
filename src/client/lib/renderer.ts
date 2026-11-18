@@ -1,16 +1,18 @@
 import { type Gallery, type Pt, type VisPoly, bbox, rings, visContains, visibilityPolygon } from '../../geometry/index.ts';
 
+/** The clip-art museum palette (matches the thumbnail and wordmark). */
 export const COLORS = {
-  void: '#0C1426',
-  floor: '#14223D',
-  board: 'rgba(120, 150, 200, 0.07)',
-  wall: '#EFE4CC',
-  pillar: '#0F1A30',
-  hatch: 'rgba(4, 8, 18, 0.85)',
-  amber: '#FFB65C',
-  amberCore: '#FFDDA6',
-  brass: '#C9A76A',
-  moon: '#BFD4FF',
+  ink: '#0A1124',
+  floor: '#1F2F60',
+  hatch: 'rgba(9, 15, 38, 0.92)',
+  plaster: '#FFF4DC',
+  plasterFront: '#D9BC86',
+  lens: '#1B2547',
+  amber: '#FFB53F',
+  amberHi: '#FFE485',
+  frame: '#E2A93B',
+  court: '#16224A',
+  moon: '#9DB8FF',
 };
 
 export type Ghost = { cams: Pt[]; vps: VisPoly[]; progress: number };
@@ -31,7 +33,7 @@ export type DrawState = {
 
 type Painting = { a: Pt; b: Pt; n: Pt; color: string; probe: Pt };
 
-const PAINT_COLORS = ['#8A3A34', '#B8914A', '#3E7A72', '#3A568F', '#7C8F5C', '#94627E'];
+const PAINT_COLORS = ['#E2483D', '#2FA39A', '#4C6FE0', '#9B59B6', '#58B368', '#F07B2C'];
 
 /** Deterministic noise for the hand-drawn wall wobble. */
 function hash(n: number) {
@@ -121,7 +123,7 @@ export class Renderer {
         const n = { x: -d.y, y: d.x }; // left normal points into the floor
         const pl = Math.min(1.5, len * 0.35);
         const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
-        const inset = 0.09;
+        const inset = 0.2;
         this.paintings.push({
           a: { x: mid.x - (d.x * pl) / 2 + n.x * inset, y: mid.y - (d.y * pl) / 2 + n.y * inset },
           b: { x: mid.x + (d.x * pl) / 2 + n.x * inset, y: mid.y + (d.y * pl) / 2 + n.y * inset },
@@ -136,44 +138,22 @@ export class Renderer {
   private buildStatic() {
     const g = this.gallery!;
     const dpr = this.dpr;
-    // Below: void, floor, floorboards.
+    // Below: the floor (the page background shows around it).
     const lb = this.below.getContext('2d')!;
     lb.setTransform(dpr, 0, 0, dpr, 0, 0);
-    lb.fillStyle = COLORS.void;
-    lb.fillRect(0, 0, this.cssW, this.cssH);
+    lb.clearRect(0, 0, this.cssW, this.cssH);
     this.pathRings(lb, rings(g));
     lb.fillStyle = COLORS.floor;
     lb.fill('evenodd');
-    lb.save();
-    this.pathRings(lb, rings(g));
-    lb.clip('evenodd');
-    lb.strokeStyle = COLORS.board;
-    lb.lineWidth = 1;
-    const b = bbox(g);
-    for (let x = Math.ceil(b.minX); x <= b.maxX; x++) {
-      const s = this.toScreen({ x, y: 0 });
-      lb.beginPath();
-      lb.moveTo(Math.round(s.x) + 0.5, 0);
-      lb.lineTo(Math.round(s.x) + 0.5, this.cssH);
-      lb.stroke();
-    }
-    for (let y = Math.ceil(b.minY); y <= b.maxY; y++) {
-      const s = this.toScreen({ x: 0, y });
-      lb.beginPath();
-      lb.moveTo(0, Math.round(s.y) + 0.5);
-      lb.lineTo(this.cssW, Math.round(s.y) + 0.5);
-      lb.stroke();
-    }
-    lb.restore();
 
-    // Hatch pattern for unlit floor (diagonal lines: readable without color).
+    // Hatch pattern for unlit floor (diagonal stripes: readable without color).
     const pc = document.createElement('canvas');
-    const ps = Math.round(9 * dpr);
+    const ps = Math.round(10 * dpr);
     pc.width = ps;
     pc.height = ps;
     const pctx = pc.getContext('2d')!;
     pctx.strokeStyle = COLORS.hatch;
-    pctx.lineWidth = 2.2 * dpr;
+    pctx.lineWidth = 3.4 * dpr;
     pctx.beginPath();
     pctx.moveTo(-1, ps + 1);
     pctx.lineTo(ps + 1, -1);
@@ -184,42 +164,40 @@ export class Renderer {
     pctx.stroke();
     this.hatchPattern = lb.createPattern(pc, 'repeat');
 
-    // Above: pillars and hand-drawn walls.
+    // Above: walls as raised plaster with an ink outline. Pillars are solid plinths.
     const la = this.above.getContext('2d')!;
     la.setTransform(dpr, 0, 0, dpr, 0, 0);
     la.clearRect(0, 0, this.cssW, this.cssH);
-    for (const h of g.holes) {
-      this.pathPoly(la, h);
-      la.fillStyle = COLORS.pillar;
-      la.fill();
-    }
+    const wall = Math.min(9, Math.max(4, this.scale * 0.15));
+    const ink = Math.max(1.6, wall * 0.3);
+    const lip = Math.max(2, wall * 0.45);
     la.lineJoin = 'round';
     la.lineCap = 'round';
-    let seed = 1;
-    for (const r of rings(g)) {
-      for (const pass of [0, 1]) {
-        la.beginPath();
-        for (let i = 0; i <= r.length; i++) {
-          const a = this.toScreen(r[i % r.length]!);
-          const bb = this.toScreen(r[(i + 1) % r.length]!);
-          if (i === r.length) break;
-          const len = Math.hypot(bb.x - a.x, bb.y - a.y);
-          const steps = Math.max(1, Math.round(len / 14));
-          const nx = -(bb.y - a.y) / (len || 1);
-          const ny = (bb.x - a.x) / (len || 1);
-          if (i === 0) la.moveTo(a.x, a.y);
-          for (let k = 1; k <= steps; k++) {
-            const t = k / steps;
-            const w = k === steps ? 0 : (hash(seed++ + pass * 1000) - 0.5) * (pass ? 1.6 : 0.9);
-            la.lineTo(a.x + (bb.x - a.x) * t + nx * w, a.y + (bb.y - a.y) * t + ny * w);
-          }
-        }
-        la.closePath();
-        la.strokeStyle = pass ? 'rgba(239, 228, 204, 0.35)' : COLORS.wall;
-        la.lineWidth = pass ? 1 : Math.max(2, this.scale * 0.11);
-        la.stroke();
+    const strokeAll = (dy: number, width: number, color: string) => {
+      la.save();
+      la.translate(0, dy);
+      this.pathRings(la, rings(g));
+      la.strokeStyle = color;
+      la.lineWidth = width;
+      la.stroke();
+      la.restore();
+    };
+    const fillHoles = (dy: number, color: string) => {
+      la.save();
+      la.translate(0, dy);
+      for (const h of g.holes) {
+        this.pathPoly(la, h);
+        la.fillStyle = color;
+        la.fill();
       }
-    }
+      la.restore();
+    };
+    // Pillars read as open courtyards: night inside, ringed by the same wall.
+    fillHoles(0, COLORS.court);
+    strokeAll(lip, wall + ink * 2, COLORS.ink);
+    strokeAll(0, wall + ink * 2, COLORS.ink);
+    strokeAll(lip, wall, COLORS.plasterFront);
+    strokeAll(0, wall, COLORS.plaster);
   }
 
   draw(st: DrawState): void {
@@ -230,6 +208,7 @@ export class Renderer {
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.globalCompositeOperation = 'source-over';
     ctx.globalAlpha = 1;
+    ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
     ctx.drawImage(this.below, 0, 0);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
@@ -285,7 +264,7 @@ export class Renderer {
           ctx.closePath();
           ctx.clip();
         }
-        this.drawLight(vp, 0.75, 'cool');
+        this.drawLight(vp, 1, 'cool');
         ctx.restore();
       });
       ctx.restore();
@@ -299,7 +278,7 @@ export class Renderer {
         this.pathRings(ctx, rings(g));
         ctx.clip('evenodd');
         ctx.globalCompositeOperation = 'lighter';
-        ctx.fillStyle = `rgba(255, 190, 110, ${0.28 * (1 - t) * (1 - t)})`;
+        ctx.fillStyle = `rgba(255, 228, 133, ${0.32 * (1 - t) * (1 - t)})`;
         ctx.fillRect(0, 0, this.cssW, this.cssH);
         ctx.restore();
       }
@@ -315,7 +294,7 @@ export class Renderer {
       const r = st.hint.r * this.scale;
       const k = st.reducedMotion ? 1 : 0.5 + 0.5 * Math.sin(t * 4);
       ctx.save();
-      ctx.strokeStyle = `rgba(255, 221, 166, ${0.35 + 0.5 * k})`;
+      ctx.strokeStyle = `rgba(255, 244, 220, ${0.4 + 0.5 * k})`;
       ctx.setLineDash([4, 5]);
       ctx.lineWidth = 2;
       ctx.beginPath();
@@ -324,8 +303,8 @@ export class Renderer {
       ctx.restore();
     }
 
+    for (const c of st.cams) this.drawCamera(c.p, c.id === st.activeId, false);
     if (st.ghost) for (const p of st.ghost.cams) this.drawCamera(p, false, true);
-    for (const c of st.cams) this.drawCamera(c.p, c.id === st.activeId, false, st.ownLight);
   }
 
   private drawLight(vp: VisPoly, strength: number, kind: 'base' | 'add' | 'cool') {
@@ -340,15 +319,18 @@ export class Renderer {
     const grad = ctx.createRadialGradient(o.x, o.y, 0, o.x, o.y, rad);
     const k = strength;
     if (kind === 'cool') {
-      grad.addColorStop(0, `rgba(170, 196, 255, ${0.26 * k})`);
-      grad.addColorStop(1, `rgba(110, 140, 220, ${0.08 * k})`);
+      grad.addColorStop(0, `rgba(200, 218, 255, ${0.62 * k})`);
+      grad.addColorStop(0.35, `rgba(150, 180, 255, ${0.42 * k})`);
+      grad.addColorStop(1, `rgba(96, 126, 220, ${0.3 * k})`);
     } else if (kind === 'base') {
-      grad.addColorStop(0, `rgba(255, 200, 128, ${0.78 * k})`);
-      grad.addColorStop(0.3, `rgba(214, 140, 72, ${0.6 * k})`);
-      grad.addColorStop(1, `rgba(112, 68, 46, ${0.6 * k})`);
+      grad.addColorStop(0, `rgba(255, 240, 196, ${k})`);
+      grad.addColorStop(0.07, `rgba(255, 224, 128, ${k})`);
+      grad.addColorStop(0.32, `rgba(255, 184, 70, ${k})`);
+      grad.addColorStop(0.72, `rgba(245, 140, 54, ${k})`);
+      grad.addColorStop(1, `rgba(224, 108, 42, ${k})`);
     } else {
-      grad.addColorStop(0, `rgba(255, 170, 80, ${0.12 * k})`);
-      grad.addColorStop(1, `rgba(255, 140, 60, ${0.05 * k})`);
+      grad.addColorStop(0, `rgba(255, 200, 110, ${0.09 * k})`);
+      grad.addColorStop(1, `rgba(255, 150, 70, ${0.05 * k})`);
     }
     this.pathPoly(ctx, vp.pts);
     ctx.fillStyle = grad;
@@ -361,7 +343,7 @@ export class Renderer {
       const lit = st.cams.some((c) => visContains(c.vp, p.probe));
       const a = this.toScreen(p.a);
       const b = this.toScreen(p.b);
-      const th = Math.max(3, this.scale * 0.16);
+      const th = Math.max(3.5, this.scale * 0.17);
       const nx = p.n.x * th;
       const ny = p.n.y * th;
       ctx.beginPath();
@@ -370,48 +352,65 @@ export class Renderer {
       ctx.lineTo(b.x + nx, b.y + ny);
       ctx.lineTo(a.x + nx, a.y + ny);
       ctx.closePath();
-      ctx.fillStyle = lit ? p.color : '#26324A';
+      ctx.fillStyle = lit ? p.color : '#2A3768';
       ctx.fill();
-      ctx.strokeStyle = lit ? COLORS.brass : 'rgba(201, 167, 106, 0.35)';
-      ctx.lineWidth = 1.2;
+      ctx.lineJoin = 'round';
+      ctx.strokeStyle = COLORS.ink;
+      ctx.lineWidth = 1.5;
       ctx.stroke();
     }
   }
 
-  private drawCamera(p: Pt, active: boolean, ghost: boolean, alpha = 1) {
+  private drawCamera(p: Pt, active: boolean, ghost: boolean) {
     const ctx = this.ctx;
     const s = this.toScreen(p);
-    const r = active ? 10 : 7.5;
+    const r = Math.min(13, Math.max(8.5, this.scale * 0.3)) * (active ? 1.25 : 1);
     ctx.save();
-    ctx.globalAlpha = ghost ? 0.9 : Math.max(0.35, alpha);
     if (ghost) {
-      ctx.setLineDash([3, 3]);
+      ctx.setLineDash([3.5, 3]);
       ctx.strokeStyle = COLORS.moon;
-      ctx.lineWidth = 1.6;
+      ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.arc(s.x, s.y, 8, 0, Math.PI * 2);
+      ctx.arc(s.x, s.y, r * 1.45, 0, Math.PI * 2);
       ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = COLORS.moon;
+      ctx.beginPath();
+      ctx.arc(s.x, s.y, r * 0.28, 0, Math.PI * 2);
+      ctx.fill();
       ctx.restore();
       return;
     }
     if (active) {
-      ctx.strokeStyle = 'rgba(255, 221, 166, 0.55)';
-      ctx.lineWidth = 2;
+      ctx.strokeStyle = COLORS.plaster;
+      ctx.lineWidth = 2.5;
       ctx.beginPath();
       ctx.arc(s.x, s.y, r + 7, 0, Math.PI * 2);
       ctx.stroke();
     }
-    ctx.fillStyle = COLORS.wall;
+    // Shadow, body, lens, glint.
+    ctx.fillStyle = 'rgba(10, 17, 36, 0.45)';
+    ctx.beginPath();
+    ctx.ellipse(s.x, s.y + r * 0.35, r * 1.05, r * 0.85, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = COLORS.ink;
+    ctx.fillStyle = COLORS.plaster;
     ctx.beginPath();
     ctx.arc(s.x, s.y, r, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = '#1A2540';
+    ctx.stroke();
+    ctx.fillStyle = COLORS.lens;
     ctx.beginPath();
-    ctx.arc(s.x, s.y, r * 0.62, 0, Math.PI * 2);
+    ctx.arc(s.x + r * 0.08, s.y - r * 0.05, r * 0.56, 0, Math.PI * 2);
     ctx.fill();
     ctx.fillStyle = COLORS.amber;
     ctx.beginPath();
-    ctx.arc(s.x, s.y, r * 0.3, 0, Math.PI * 2);
+    ctx.arc(s.x + r * 0.08, s.y - r * 0.05, r * 0.27, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#FFFFFF';
+    ctx.beginPath();
+    ctx.arc(s.x - r * 0.08, s.y - r * 0.22, r * 0.11, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
   }

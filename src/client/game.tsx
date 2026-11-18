@@ -17,7 +17,7 @@ import { loginPrompt, toast } from './lib/devvit.ts';
 import { setSoundEnabled, sfxBloom, sfxNope, sfxPlace, sfxRemove, sfxSolve } from './lib/sound.ts';
 import { track } from './lib/analytics.ts';
 import { GameCanvas } from './components/GameCanvas.tsx';
-import { CameraGlyph, MedalBadge, Pips, Placard, Toggle } from './components/bits.tsx';
+import { CameraTray, LightMeter, Masthead, MedalBadge, Toggle } from './components/bits.tsx';
 import { Tutorial } from './components/Tutorial.tsx';
 import { EndScreen } from './components/EndScreen.tsx';
 
@@ -180,12 +180,12 @@ function App() {
     return (
       <main className="app center">
         <p>{error}</p>
-        <button className="btn" onClick={() => location.reload()}>Reload</button>
+        <button className="btn" onClick={() => location.reload()}>Try again</button>
       </main>
     );
   }
   if (!init || !board || !day || mode === 'loading') {
-    return <main className="app center"><p className="muted">Unlocking the gallery…</p></main>;
+    return <main className="app center"><p className="muted">Opening the gallery…</p></main>;
   }
 
   if (mode === 'tutorial') {
@@ -205,9 +205,7 @@ function App() {
   if (mode === 'end' && reveal) {
     return (
       <main className="app">
-        <header className="top">
-          <Placard n={init.puzzle.n} par={init.puzzle.par} difficulty={init.puzzle.difficulty} />
-        </header>
+        <Masthead n={init.puzzle.n} difficulty={init.puzzle.difficulty} />
         <EndScreen
           puzzle={init.puzzle}
           board={board}
@@ -236,12 +234,11 @@ function App() {
 
   return (
     <main className="app">
-      <header className="top">
-        <Placard n={init.puzzle.n} par={init.puzzle.par} difficulty={init.puzzle.difficulty} />
+      <Masthead n={init.puzzle.n} difficulty={init.puzzle.difficulty}>
         <button className="icon-btn" aria-label="Settings" aria-expanded={settingsOpen} onClick={() => setSettingsOpen((o) => !o)}>
-          <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><circle cx="4" cy="10" r="1.8" fill="currentColor" /><circle cx="10" cy="10" r="1.8" fill="currentColor" /><circle cx="16" cy="10" r="1.8" fill="currentColor" /></svg>
+          <svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><circle cx="4" cy="11" r="2.2" fill="currentColor" /><circle cx="11" cy="11" r="2.2" fill="currentColor" /><circle cx="18" cy="11" r="2.2" fill="currentColor" /></svg>
         </button>
-      </header>
+      </Masthead>
       {settingsOpen ? (
         <div className="settings" role="dialog" aria-label="Settings">
           <Toggle label="Sound" checked={sound} onChange={(v) => savePrefs({ sound: v })} />
@@ -265,33 +262,28 @@ function App() {
 
       {hintOffered && !hint ? (
         <div className="hint-offer">
-          <span>Stuck? A hint shows the hardest dark corner.</span>
+          <span className="grow">Stuck? A hint circles a dark corner.</span>
           <button className="btn small" onClick={showHint}>Show a hint</button>
-          <span className="muted small">Caps today's medal at gold</span>
+          <span className="muted small">Using a hint caps today's medal at gold.</span>
         </div>
       ) : null}
 
       <footer className="hud">
-        <div className="status">
-          <span className={cov.percent === 100 ? 'lit full' : 'lit'} aria-live="polite">
-            <span className="lit-num">{cov.percent}%</span> lit
-          </span>
-          <span className="cams"><CameraGlyph /> {n} {n === 1 ? 'camera' : 'cameras'}</span>
-          <Pips left={left} total={MAX_LOCKINS} />
-        </div>
+        <LightMeter percent={cov.percent} />
+        <CameraTray count={n} par={init.puzzle.par} />
         <div className="buttons">
           <button className="btn" disabled={!n || busy} onClick={() => { board.clear(); onChange(board); setHint(null); }}>Clear</button>
           <button className="btn primary grow" disabled={!board.complete || busy} onClick={lockIn}>
-            {busy ? 'Checking…' : board.complete ? `Lock in ${n}` : 'Light 100% to lock in'}
+            {busy ? 'Checking…' : board.complete ? `Lock in ${n} ${n === 1 ? 'camera' : 'cameras'}` : 'Light every corner to lock in'}
           </button>
         </div>
-        <p className="muted small hud-note">{left} of {MAX_LOCKINS} lock-ins left today. Your fewest cameras counts.</p>
+        <p className="muted small hud-note">{left === 1 ? '1 lock-in' : `${left} lock-ins`} left today. Your fewest cameras counts.</p>
       </footer>
 
       {sheet ? (
         <div className="sheet" role="dialog" aria-label="Locked in">
           <div className="sheet-body">
-            <MedalBadge medal={sheet.attempt.medal} size={48} />
+            <MedalBadge medal={sheet.attempt.medal} size={58} />
             <div>
               <h2>{MEDAL_NAME[sheet.attempt.medal]}: {sheet.attempt.cameras} {sheet.attempt.cameras === 1 ? 'camera' : 'cameras'}</h2>
               <p className="muted">

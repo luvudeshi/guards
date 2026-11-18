@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { MAX_LOCKINS, type PlayerDay, type PuzzlePublic, type Reveal, type Streak } from '../../shared/api.ts';
 import { Board } from '../lib/board.ts';
 import { GameCanvas } from './GameCanvas.tsx';
-import { Countdown, FlameGlyph, Histogram, MedalBadge } from './bits.tsx';
+import { CameraToken, Countdown, FlameGlyph, Histogram, MedalBadge } from './bits.tsx';
 
 type Props = {
   puzzle: PuzzlePublic;
@@ -51,17 +51,17 @@ export function EndScreen(p: Props) {
           interactive={false}
           reducedMotion={p.reducedMotion}
           ghost={ghost}
-          ownLight={0.55}
+          ownLight={0}
           hatch={false}
           label={`Your cameras in amber and a ${p.puzzle.par}-camera answer in blue`}
         />
         <p className="legend">
-          <span className="swatch amber" /> yours <span className="swatch moon" /> a {p.puzzle.par}-camera answer
+          <CameraToken state="placed" size={16} /> Your cameras <span className="swatch moon" /> A {p.puzzle.par}-camera answer in blue light
         </p>
       </div>
 
       <div className="end-panel">
-        <div className="tabs" role="tablist">
+        <div className="tabs" role="tablist" aria-label="Results">
           <button role="tab" aria-selected={tab === 'result'} className={tab === 'result' ? 'tab on' : 'tab'} onClick={() => setTab('result')}>Your result</button>
           <button role="tab" aria-selected={tab === 'others'} className={tab === 'others' ? 'tab on' : 'tab'} onClick={() => { setTab('others'); p.onOthers(); }}>See how others did</button>
         </div>
@@ -69,7 +69,7 @@ export function EndScreen(p: Props) {
         {tab === 'result' ? (
           <div className="result">
             <div className="verdict">
-              {p.day.medal ? <MedalBadge medal={p.day.medal} /> : null}
+              {p.day.medal ? <MedalBadge medal={p.day.medal} size={64} /> : null}
               <div>
                 <h2 className="verdict-line">{v.line}</h2>
                 <p className="muted">{v.sub}</p>
@@ -83,7 +83,7 @@ export function EndScreen(p: Props) {
             </div>
             <h3 className="section">Everyone today</h3>
             <Histogram histogram={p.reveal.stats.histogram} par={p.puzzle.par} mine={mineCount} />
-            <p className="muted small">{p.reveal.stats.solved} solved of {Math.max(p.reveal.stats.players, p.reveal.stats.solved)} who played.</p>
+            <p className="fine">{p.reveal.stats.solved} solved of {Math.max(p.reveal.stats.players, p.reveal.stats.solved)} who played.</p>
             <div className="actions">
               {p.day.best !== null && p.loggedIn ? (
                 <button className="btn primary" disabled={p.day.shared || p.sharing} onClick={p.onShare}>
@@ -96,32 +96,36 @@ export function EndScreen(p: Props) {
               ) : null}
             </div>
             {p.day.best !== null && p.loggedIn && !p.day.shared ? (
-              <p className="muted small">Posts a spoiler-free comment from your account. Nothing else is posted.</p>
+              <p className="fine">Share result posts a spoiler-free comment from your account. Nothing else is posted.</p>
             ) : null}
-            <p className="next">Next gallery opens in <Countdown to={p.nextPuzzleAt} offset={p.clockOffset} /></p>
+            <p className="next"><span>Next gallery opens in</span> <Countdown to={p.nextPuzzleAt} offset={p.clockOffset} /></p>
           </div>
         ) : (
           <div className="others">
             <h3 className="section">First to hit par today</h3>
             {p.reveal.leaderboards.earliestPar.length ? (
               <ol className="board-list">
-                {p.reveal.leaderboards.earliestPar.map((r) => (
-                  <li key={r.name}><span>u/{r.name}</span><span className="muted">{fmtElapsed(r.value)}</span></li>
+                {p.reveal.leaderboards.earliestPar.map((r, i) => (
+                  <li key={r.name} className={p.reveal.leaderboards.me?.earliestPar === i + 1 ? 'me' : undefined}>
+                    <span>u/{r.name}</span><span className="muted">{fmtElapsed(r.value)}</span>
+                  </li>
                 ))}
               </ol>
             ) : <p className="muted">Nobody has matched par yet.</p>}
             <h3 className="section">Most diamonds, all time</h3>
             {p.reveal.leaderboards.diamonds.length ? (
               <ol className="board-list">
-                {p.reveal.leaderboards.diamonds.map((r) => (
-                  <li key={r.name}><span>u/{r.name}</span><span className="muted">{r.value}</span></li>
+                {p.reveal.leaderboards.diamonds.map((r, i) => (
+                  <li key={r.name} className={p.reveal.leaderboards.me?.diamonds === i + 1 ? 'me' : undefined}>
+                    <span>u/{r.name}</span><span className="muted">{r.value}</span>
+                  </li>
                 ))}
               </ol>
             ) : <p className="muted">No diamonds yet.</p>}
             {p.reveal.leaderboards.me?.diamonds ? (
-              <p className="muted small">You're #{p.reveal.leaderboards.me.diamonds} on the diamond board.</p>
+              <p className="fine">You're #{p.reveal.leaderboards.me.diamonds} on the diamond board.</p>
             ) : null}
-            <p className="muted small">Results are in the comments too, under the pinned thread.</p>
+            <p className="fine">Results are in the comments too, under the pinned thread.</p>
           </div>
         )}
       </div>

@@ -1,21 +1,77 @@
+import type { ReactNode } from 'react';
 import { useEffect, useState } from 'react';
 import { MEDAL_NAME, type Medal } from '../../shared/api.ts';
+import wordmarkUrl from '../assets/wordmark.png';
 
-/** Brass wall label: the game's title card. */
-export function Placard(props: { n: number; par: number; difficulty?: string }) {
+const INK = '#0A1124';
+
+/** Wordmark plus today's number and difficulty. */
+export function Masthead(props: { n: number; difficulty?: string; children?: ReactNode }) {
   return (
-    <div className="placard">
-      <div className="placard-title">Guards #{props.n} · Par: {props.par} {props.par === 1 ? 'camera' : 'cameras'}</div>
-      {props.difficulty ? <div className="placard-sub">{props.difficulty}</div> : null}
+    <header className="top">
+      <img className="wordmark" src={wordmarkUrl} alt="Guards" width={142} height={46} />
+      <div className="issue">
+        <span className="issue-no">#{props.n}</span>
+        {props.difficulty ? <span className="issue-day">{props.difficulty}</span> : null}
+      </div>
+      {props.children}
+    </header>
+  );
+}
+
+/** Coverage as a big number and a bar of light. */
+export function LightMeter(props: { percent: number }) {
+  const full = props.percent >= 100;
+  return (
+    <div className={full ? 'lit full' : 'lit'}>
+      <span className="lit-num" aria-live="polite">{props.percent}<small>%</small></span>
+      <span className="meter" role="meter" aria-label="Floor lit" aria-valuemin={0} aria-valuemax={100} aria-valuenow={props.percent}>
+        <span className="meter-fill" style={{ width: `${props.percent}%` }} />
+      </span>
+    </div>
+  );
+}
+
+/** One camera token: a lit dome, or a dashed slot. Over-par cameras get an ember rim. */
+export function CameraToken(props: { state: 'placed' | 'slot' | 'over'; size?: number }) {
+  const s = props.size ?? 22;
+  if (props.state === 'slot') {
+    return (
+      <svg className="token" width={s} height={s} viewBox="0 0 22 22" aria-hidden="true">
+        <circle cx="11" cy="11" r="8.5" fill="none" stroke="#AEBBE0" strokeWidth="2" strokeDasharray="3.2 2.6" opacity="0.8" />
+      </svg>
+    );
+  }
+  return (
+    <svg className="token" width={s} height={s} viewBox="0 0 22 22" aria-hidden="true">
+      <circle cx="11" cy="11" r="9" fill={props.state === 'over' ? '#D9682A' : '#FFF4DC'} stroke={INK} strokeWidth="2" />
+      <circle cx="11.6" cy="10.6" r="5" fill="#1B2547" />
+      <circle cx="11.6" cy="10.6" r="2.4" fill="#FFB53F" />
+      <circle cx="10.1" cy="8.9" r="1" fill="#FFFFFF" />
+    </svg>
+  );
+}
+
+/** Cameras placed against par: par slots fill up; extra cameras show past them. */
+export function CameraTray(props: { count: number; par: number }) {
+  const total = Math.max(props.count, props.par);
+  return (
+    <div className="tray" aria-label={`${props.count} ${props.count === 1 ? 'camera' : 'cameras'} placed, par ${props.par}`}>
+      <span className="tokens">
+        {Array.from({ length: total }, (_, i) => (
+          <CameraToken key={i} state={i >= props.count ? 'slot' : i >= props.par ? 'over' : 'placed'} />
+        ))}
+      </span>
+      <span className="par-tag">par <b>{props.par}</b></span>
     </div>
   );
 }
 
 const MEDAL_FILL: Record<Medal, [string, string]> = {
-  diamond: ['#DDEBFF', '#8FB3E8'],
-  gold: ['#F3D27A', '#B88A2E'],
-  silver: ['#E3E6EC', '#9AA2B1'],
-  bronze: ['#E2A675', '#99623A'],
+  diamond: ['#D6E7FF', '#7FA6E8'],
+  gold: ['#FFE07A', '#D99A1E'],
+  silver: ['#EEF1F6', '#A7AFBF'],
+  bronze: ['#F0B07A', '#B5652E'],
 };
 
 /** Medal badge drawn as SVG (the gem is faceted, the rest are struck discs). */
@@ -25,38 +81,22 @@ export function MedalBadge(props: { medal: Medal; size?: number }) {
   return (
     <svg width={s} height={s} viewBox="0 0 56 56" role="img" aria-label={`${MEDAL_NAME[props.medal]} medal`} className="medal">
       {props.medal === 'diamond' ? (
-        <g stroke={lo} strokeWidth="1.5" strokeLinejoin="round">
-          <path d="M14 20 L22 11 H34 L42 20 L28 45 Z" fill={hi} />
-          <path d="M14 20 H42 M22 11 L25 20 L28 45 L31 20 L34 11 M25 20 L28 11 L31 20" fill="none" />
+        <g strokeLinejoin="round">
+          <path d="M14 23 L22 14 H34 L42 23 L28 48 Z" fill={INK} />
+          <path d="M14 20 L22 11 H34 L42 20 L28 45 Z" fill={hi} stroke={INK} strokeWidth="2.5" />
+          <path d="M14 20 H42 M22 11 L25 20 L28 45 L31 20 L34 11 M25 20 L28 11 L31 20" fill="none" stroke={lo} strokeWidth="1.6" />
+          <path d="M19 18 L23 13.5" stroke="#FFFFFF" strokeWidth="2.2" strokeLinecap="round" />
         </g>
       ) : (
         <g>
-          <circle cx="28" cy="28" r="20" fill={hi} stroke={lo} strokeWidth="2.5" />
-          <circle cx="28" cy="28" r="14" fill="none" stroke={lo} strokeWidth="1" strokeDasharray="2 2.6" />
-          <text x="28" y="33" textAnchor="middle" fontSize="15" fontFamily="var(--serif)" fill={lo}>
-            {props.medal === 'gold' ? 'I' : props.medal === 'silver' ? 'II' : 'III'}
+          <circle cx="28" cy="31" r="20" fill={INK} />
+          <circle cx="28" cy="28" r="20" fill={hi} stroke={INK} strokeWidth="2.5" />
+          <circle cx="28" cy="28" r="14" fill="none" stroke={lo} strokeWidth="2" />
+          <text x="28" y="33.5" textAnchor="middle" fontSize="15" fontWeight="800" fontFamily="var(--round)" fill={INK}>
+            {props.medal === 'gold' ? '1' : props.medal === 'silver' ? '2' : '3'}
           </text>
         </g>
       )}
-    </svg>
-  );
-}
-
-export function Pips(props: { left: number; total: number }) {
-  return (
-    <span className="pips" aria-label={`${props.left} of ${props.total} lock-ins left`}>
-      {Array.from({ length: props.total }, (_, i) => (
-        <span key={i} className={i < props.left ? 'pip on' : 'pip'} />
-      ))}
-    </span>
-  );
-}
-
-export function CameraGlyph() {
-  return (
-    <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true" className="glyph">
-      <circle cx="7" cy="7" r="5.5" fill="none" stroke="currentColor" strokeWidth="1.5" />
-      <circle cx="7" cy="7" r="2" fill="currentColor" />
     </svg>
   );
 }
@@ -69,7 +109,7 @@ export function FlameGlyph() {
   );
 }
 
-/** Histogram of players by camera count. Your bar is lit; the rest are brass outlines. */
+/** Histogram of players by camera count. Your bar is lit; the rest stay dark. */
 export function Histogram(props: { histogram: Record<string, number>; par: number; mine: number | null }) {
   const entries = Object.entries(props.histogram).map(([k, v]) => [Number(k), v] as const);
   if (props.mine !== null && !entries.some(([k]) => k === props.mine)) entries.push([props.mine, 1]);
@@ -86,7 +126,7 @@ export function Histogram(props: { histogram: Record<string, number>; par: numbe
         <div key={k} className={k === props.mine ? 'hrow mine' : 'hrow'} role="row">
           <span className="hlabel" role="rowheader">
             {k}
-            {k === props.par ? <span className="hpar"> par</span> : null}
+            {k === props.par ? <span className="hpar">par</span> : null}
           </span>
           <span className="hbar-track" role="cell">
             <span className="hbar" style={{ width: `${v ? Math.max(4, (v / max) * 100) : 0}%` }} />

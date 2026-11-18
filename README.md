@@ -228,9 +228,23 @@ Journeys are never recorded for playtest versions: the playtest log prints
 for each event, which confirms the wiring. Uploaded (non-playtest) versions record once Reddit
 allowlists the app; until then receipts say `JOURNEY_RECEIPT_DENIED_NOT_ALLOWLISTED`.
 
+## Visual identity
+
+A clip-art museum at night, the same look as the thumbnail:
+
+- **Palette:** night navy `#16244D`, ink outlines `#0A1124`, plaster walls `#FFF4DC`, lamp amber `#FFB53F`/`#FFE485`,
+  ember `#D9682A` for raised edges, and moon blue `#9DB8FF` only for the revealed answer.
+- **Type:** the "Guards" wordmark is a baked image (`src/client/assets/wordmark.png`, made by
+  `scripts/wordmark.ts`), so no font is downloaded. Everything else uses the system rounded face.
+- **The board** has bold ink-outlined plaster walls with a raised lip, pillars drawn as open courtyards,
+  exact amber lamplight and dome cameras. Dark floor is striped.
+- **Controls** are ink-outlined and sit flat. Only the main action (Lock in, Reveal, Share, Play) is raised,
+  with the same ember edge as the wordmark.
+- The camera tray shows the cameras you've placed against dashed par slots. Cameras over par get an ember rim.
+
 ## Accessibility and feel
 
-- Dark floor is a **diagonal hatch** (a pattern, not just a color) that pulses gently.
+- Dark floor is **striped** (a pattern, not just a color) and pulses gently.
   Lit floor is solid. Coverage is also shown as a number.
 - Reduce motion: follows the OS setting, or toggle it in ⋯. It stops the hatch pulse,
   the bloom and the sweep animation.

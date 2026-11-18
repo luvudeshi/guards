@@ -3,6 +3,7 @@ import { galleryFromJson } from '../../geometry/index.ts';
 import { Board } from '../lib/board.ts';
 import { GameCanvas } from './GameCanvas.tsx';
 import { sfxBloom, sfxPlace, sfxRemove } from '../lib/sound.ts';
+import { LightMeter } from './bits.tsx';
 
 type Step = {
   title: string;
@@ -21,7 +22,7 @@ const STEPS: Step[] = [
   },
   {
     title: 'Light every corner',
-    note: 'Hatched floor is still dark. Drag a camera to move it, tap it to remove it.',
+    note: 'Striped floor is still dark. Drag a camera to move it, tap it to remove it.',
     outer: [[0, 0], [8, 0], [8, 7], [6, 7], [6, 2], [2, 2], [2, 7], [0, 7]],
     done: (b) => b.complete,
   },
@@ -50,7 +51,9 @@ export function Tutorial(props: { reducedMotion: boolean; onDone: (skipped: bool
   return (
     <div className="tutorial">
       <div className="tutorial-head">
-        <span className="step-count">{i + 1} of {STEPS.length}</span>
+        <span className="steps" role="img" aria-label={`Step ${i + 1} of ${STEPS.length}`}>
+          {STEPS.map((_, k) => <span key={k} className={k <= i ? 'step on' : 'step'} />)}
+        </span>
         <button className="link-btn" onClick={() => props.onDone(true)}>Skip</button>
       </div>
       <h1 className="tutorial-title">{step.title}</h1>
@@ -69,7 +72,7 @@ export function Tutorial(props: { reducedMotion: boolean; onDone: (skipped: bool
         }}
       />
       <div className="tutorial-foot">
-        <span className="muted">{board.coverage.percent}% lit</span>
+        <LightMeter percent={board.coverage.percent} />
         <button
           className="btn primary"
           disabled={!done}
