@@ -183,7 +183,8 @@ For each candidate gallery with the right par:
 | reflex | Number of reflex corners | Shape richness |
 
 `score = 1.6·(1 − freedom) + 0.7·[greedyGap > 0] + 0.6·nearMiss + 0.02·reflex`. The best of
-the first 6 matches wins. A family used in the previous 3 days loses to any other match, and
+the first 6 matches wins. A family used in the previous 6 days isn't generated again that week (while the attempt
+budget allows) and loses to any other match, and
 duplicates, more than 44 vertices, or a floor area outside 40–190 are rejected. Par-5
 days draw from the XL families, because plain combs and spirals at that size are just
 "one camera per pocket" (freedom 0.6+).

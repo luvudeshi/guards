@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <radialGradient id="g" cx="330" cy="690" r="620" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#FFC880"/>
+      <stop offset="0.32" stop-color="#D68C48"/>
+      <stop offset="1" stop-color="#70442E"/>
+    </radialGradient>
+    <pattern id="hatch" width="34" height="34" patternUnits="userSpaceOnUse" patternTransform="rotate(-45)">
+      <rect width="34" height="34" fill="#14223D"/>
+      <rect width="34" height="11" fill="#070D1C"/>
+    </pattern>
+  </defs>
+  <rect width="1024" height="1024" fill="#0C1426"/>
+  <path d="M210 210 H814 V520 H560 V814 H210 Z" fill="url(#g)"/>
+  <!-- shadow cast past the reflex corner (560,520) as seen from the camera at (330,690) -->
+  <polygon points="560,210 814,210 814,332 560,520" fill="url(#hatch)"/>
+  <path d="M210 210 H814 V520 H560 V814 H210 Z" fill="none" stroke="#EFE4CC" stroke-width="34" stroke-linejoin="round"/>
+  <circle cx="330" cy="690" r="46" fill="#EFE4CC"/>
+  <circle cx="330" cy="690" r="28" fill="#1A2540"/>
+  <circle cx="330" cy="690" r="14" fill="#FFB65C"/>
+</svg>

@@ -25,7 +25,8 @@
  *               "can you do it with one fewer?" tantalising (99% with one fewer!).
  *   reflex    = number of reflex corners (shape richness).
  *   score     = 1.6·(1 − freedom) + 0.7·[greedyGap > 0] + 0.6·nearMiss + 0.02·reflex
- *   Variety: a family used in the previous 3 days loses to any other match.
+ *   Variety: families used in the previous 6 days are not generated (while the
+ *   attempt budget allows) and lose to any other match.
  *   Par-5 days draw from the XL pillar-hall / room-suite families.
  *   Rejected outright: par mismatch, freedom above the cap (+0.15 for par 5), more than 44 vertices,
  *   floor area outside [40, 190] ([40, 240] and 48 vertices for par 5), or a duplicate shape.
@@ -145,15 +146,20 @@ function main() {
       // Rotate families so a week doesn't repeat the same look.
       // Five-camera days use the big hall families: plain combs/spirals at that size
       // are just "one camera per pocket" (freedom 0.6+), which is dull.
-      const families: Family[] = par >= 5 ? ['pillarsXL', 'roomsXL'] : plan.families;
+      const base: Family[] = par >= 5 ? ['pillarsXL', 'roomsXL'] : plan.families;
+      // Weekly variety: skip families used in the previous 6 days while others remain;
+      // after half the attempt budget, allow everything again.
+      const usedThisWeek = new Set(bank.slice(-6).map((p) => p.family));
+      const fresh = base.filter((f) => !usedThisWeek.has(f));
+      const families = fresh.length && attempts < maxAttempts / 2 ? fresh : base;
       const family = families[(attempts + n) % families.length]!;
       const g = generate(family, r, { chamfer: plan.chamfer });
       if (!g) continue;
       const m = evaluate(g, par, plan, r);
       if (m) matches.push({ g, family, m });
     }
-    // Variety: a family used in the previous 3 days is only picked if nothing else matched.
-    const recent = new Set(bank.slice(-3).map((p) => p.family));
+    // Variety: a family used in the previous 6 days is only picked if nothing else matched.
+    const recent = new Set(bank.slice(-6).map((p) => p.family));
     matches.sort((a, b) => (recent.has(a.family) ? 1 : 0) - (recent.has(b.family) ? 1 : 0) || b.m.score - a.m.score);
     let chosen: (Cand & { optimal: { x: number; y: number }[] }) | null = null;
     for (const c of matches) {

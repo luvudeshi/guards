@@ -4,6 +4,7 @@ import { StrictMode, useCallback, useEffect, useMemo, useRef, useState } from 'r
 import { createRoot } from 'react-dom/client';
 import {
   type InitResponse,
+  bestAttemptPositions,
   type LockInResponse,
   MAX_LOCKINS,
   MEDAL_NAME,
@@ -47,7 +48,14 @@ function App() {
   const playStart = useRef(0);
   const [clockOffset, setClockOffset] = useState(0);
 
-  const board = useMemo(() => (init ? Board.fromPuzzle(init.puzzle) : null), [init]);
+  const board = useMemo(() => {
+    if (!init) return null;
+    const b = Board.fromPuzzle(init.puzzle);
+    // Returning after finishing: show the layout you locked in.
+    const pos = init.day.finished || init.day.attempts.length >= MAX_LOCKINS ? bestAttemptPositions(init.day) : null;
+    if (pos) b.setCameras(pos.map(([x, y]) => ({ x, y })));
+    return b;
+  }, [init]);
 
   useEffect(() => {
     api.init().then((r) => {
@@ -93,6 +101,8 @@ function App() {
       setDay(r.day);
       setReveal(r.reveal);
       setSheet(null);
+      const pos = bestAttemptPositions(r.day);
+      if (pos && board) board.setCameras(pos.map(([x, y]) => ({ x, y })));
       setMode('end');
       track({ name: 'finish', solved: r.day.best !== null, cameras: r.day.best, par: init?.puzzle.par ?? 0 });
     } catch (e) {
@@ -100,7 +110,7 @@ function App() {
     } finally {
       setBusy(false);
     }
-  }, [init]);
+  }, [init, board]);
 
   const lockIn = async () => {
     if (!board || !init || busy) return;

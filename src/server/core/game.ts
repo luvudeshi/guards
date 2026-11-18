@@ -163,7 +163,7 @@ export async function lockIn(a: LockInArgs): Promise<LockInResponse> {
   }
   const hintUsed = prev.hintUsed || a.hintUsed;
   const medal = medalFor(count, puzzle.par, hintUsed);
-  const attempt: Attempt = { cameras: count, at: a.now, medal };
+  const attempt: Attempt = { cameras: count, at: a.now, medal, pos: cams.map((c): XY => [c.x, c.y]) };
   const improved = prev.best === null || count < prev.best;
   const bestMedal: Medal =
     prev.medal && MEDAL_RANK[prev.medal] >= MEDAL_RANK[medal] && !improved ? prev.medal : medal;

@@ -27,7 +27,20 @@ export function medalFor(cameras: number, par: number, hintUsed: boolean): Medal
 
 export const MAX_LOCKINS = 3;
 
-export type Attempt = { cameras: number; at: number; medal: Medal };
+export type Attempt = {
+  cameras: number;
+  at: number;
+  medal: Medal;
+  /** The player's own camera positions for this lock-in (never shown to others). */
+  pos?: XY[];
+};
+
+/** Positions of the player's best (fewest-camera, earliest) lock-in. */
+export function bestAttemptPositions(day: PlayerDay): XY[] | null {
+  let best: Attempt | null = null;
+  for (const a of day.attempts) if (a.pos && (!best || a.cameras < best.cameras)) best = a;
+  return best?.pos ?? null;
+}
 
 export type PlayerDay = {
   attempts: Attempt[];
