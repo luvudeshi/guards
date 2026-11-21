@@ -145,7 +145,8 @@ export function chamfer(gal: Gallery, r: Rng, prob: number): Gallery {
 
 export type Family =
   | 'rooms' | 'lshape' | 'ushape' | 'comb' | 'spiral' | 'alcoves' | 'pillars'
-  | 'cross' | 'castle' | 'zigzag' | 'ring' | 'wings' | 'pillarsXL' | 'alcovesXL' | 'roomsXL';
+  | 'cross' | 'castle' | 'zigzag' | 'ring' | 'wings' | 'pillarsXL' | 'alcovesXL' | 'roomsXL'
+  | 'suites' | 'partitions' | 'hshape' | 'atrium' | 'terrace' | 'suitesXL' | 'partitionsXL';
 
 function rooms(r: Rng): Grid {
   const W = r.int(10, 14), H = r.int(11, 15);
@@ -383,9 +384,170 @@ function roomsXL(r: Rng): Grid {
   return g;
 }
 
+/**
+ * Enfilade of rooms: a building split by interior walls, with doorways. Sight
+ * lines through doors make camera placement a real puzzle (line the doors up).
+ */
+function suitesOf(r: Rng, W: number, H: number, cuts: [number, number]): Grid {
+  const g = new Grid(W, H);
+  g.rect(0, 0, W, H);
+  const lines = (len: number, n: number) => {
+    const out: number[] = [];
+    for (let tries = 0; out.length < n && tries < 40; tries++) {
+      const v = r.int(3, len - 4);
+      if (out.every((o) => Math.abs(o - v) >= 3)) out.push(v);
+    }
+    return out.sort((a, b) => a - b);
+  };
+  const xs = lines(W, cuts[0]);
+  const ys = lines(H, cuts[1]);
+  for (const x of xs) g.rect(x, 0, 1, H, 0);
+  for (const y of ys) g.rect(0, y, W, 1, 0);
+  // Doorways: rooms form a grid; doors go on a random spanning tree of it (every
+  // room reachable) plus the odd extra door. Other walls stay solid.
+  const bx = [0, ...xs.map((x) => x + 1)];
+  const ex = [...xs, W];
+  const by = [0, ...ys.map((y) => y + 1)];
+  const ey = [...ys, H];
+  const nx = bx.length, ny = by.length;
+  type Edge = { a: number; b: number; door: () => void };
+  const edges: Edge[] = [];
+  for (let i = 0; i + 1 < nx; i++) {
+    for (let k = 0; k < ny; k++) {
+      const x = xs[i]!, y0 = by[k]!, y1 = ey[k]!;
+      edges.push({ a: k * nx + i, b: k * nx + i + 1, door: () => {
+        const dw = r.int(1, 2);
+        g.rect(x, y1 - y0 >= dw + 2 ? r.int(y0 + 1, y1 - dw - 1) : y0, 1, Math.min(dw, y1 - y0));
+      } });
+    }
+  }
+  for (let k = 0; k + 1 < ny; k++) {
+    for (let i = 0; i < nx; i++) {
+      const y = ys[k]!, x0 = bx[i]!, x1 = ex[i]!;
+      edges.push({ a: k * nx + i, b: (k + 1) * nx + i, door: () => {
+        const dw = r.int(1, 2);
+        g.rect(x1 - x0 >= dw + 2 ? r.int(x0 + 1, x1 - dw - 1) : x0, y, Math.min(dw, x1 - x0), 1);
+      } });
+    }
+  }
+  const parent = Array.from({ length: nx * ny }, (_, i) => i);
+  const find = (v: number): number => (parent[v] === v ? v : (parent[v] = find(parent[v]!)));
+  for (let i = edges.length - 1; i > 0; i--) { const j = r.int(0, i); [edges[i], edges[j]] = [edges[j]!, edges[i]!]; }
+  for (const e of edges) {
+    const ra = find(e.a), rb = find(e.b);
+    if (ra !== rb) { parent[ra] = rb; e.door(); }
+    else if (r.chance(0.25)) e.door();
+  }
+  // Sometimes the building is not a plain rectangle: drop a corner room.
+  if (r.chance(0.45) && xs.length && ys.length) {
+    const cx = r.chance(0.5) ? [0, xs[0]!] : [xs[xs.length - 1]! + 1, W];
+    const cy = r.chance(0.5) ? [0, ys[0]!] : [ys[ys.length - 1]! + 1, H];
+    g.rect(cx[0]!, cy[0]!, cx[1]! - cx[0]!, cy[1]! - cy[0]!, 0);
+    // Tidy the wall cells left hanging next to the removed room.
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      if (!g.get(x, y)) continue;
+      const n = [g.get(x + 1, y), g.get(x - 1, y), g.get(x, y + 1), g.get(x, y - 1)].filter(Boolean).length;
+      if (n === 0) g.set(x, y, 0);
+    }
+  }
+  return g;
+}
+const suites = (r: Rng) => suitesOf(r, r.int(11, 14), r.int(12, 15), [r.int(1, 2), r.int(1, 2)]);
+const suitesXL = (r: Rng) => suitesOf(r, r.int(14, 16), r.int(15, 18), [2, r.int(2, 3)]);
+
+/**
+ * Open hall with free-standing partition walls (thin pillars). Long walls cast
+ * long shadows, so the obvious "one camera in the middle" never works.
+ */
+function partitionsOf(r: Rng, W: number, H: number, n: number): Grid {
+  const g = new Grid(W, H);
+  g.rect(0, 0, W, H);
+  const blocked = new Grid(W, H); // walls plus one cell of clearance
+  let placed = 0;
+  for (let tries = 0; placed < n && tries < 60; tries++) {
+    const horiz = r.chance(0.5);
+    const len = r.int(2, Math.min(5, (horiz ? W : H) - 4));
+    const w = horiz ? len : 1, h = horiz ? 1 : len;
+    const x = r.int(2, W - w - 2), y = r.int(2, H - h - 2);
+    let free = true;
+    for (let j = y - 1; j <= y + h && free; j++) for (let i = x - 1; i <= x + w; i++) if (blocked.get(i, j)) { free = false; break; }
+    if (!free) continue;
+    g.rect(x, y, w, h, 0);
+    blocked.rect(x - 1, y - 1, w + 2, h + 2);
+    placed++;
+    // Occasionally an L-shaped screen.
+    if (r.chance(0.3)) {
+      const ex = horiz ? (r.chance(0.5) ? x : x + w - 1) : x;
+      const ey = horiz ? y : (r.chance(0.5) ? y : y + h - 1);
+      const dir = r.chance(0.5) ? 1 : -1;
+      const ext = r.int(1, 2);
+      for (let k = 1; k <= ext; k++) {
+        const cx = horiz ? ex : ex + dir * k, cy = horiz ? ey + dir * k : ey;
+        if (cx >= 2 && cy >= 2 && cx < W - 2 && cy < H - 2) g.set(cx, cy, 0);
+      }
+    }
+  }
+  if (r.chance(0.5)) g.rect(r.chance(0.5) ? 0 : W - r.int(2, 4), r.chance(0.5) ? 0 : H - 2, r.int(2, 4), 2, 0); // corner cut
+  return g;
+}
+const partitions = (r: Rng) => partitionsOf(r, r.int(10, 13), r.int(11, 14), r.int(3, 5));
+const partitionsXL = (r: Rng) => partitionsOf(r, r.int(13, 16), r.int(14, 17), r.int(6, 8));
+
+/** Two wings joined by a hall, with bays cut into the outside walls. */
+function hshape(r: Rng): Grid {
+  const W = r.int(11, 14), H = r.int(11, 15);
+  const g = new Grid(W, H);
+  const a = r.int(3, 4), b = r.int(3, 4);
+  g.rect(0, 0, a, H);
+  g.rect(W - b, 0, b, H);
+  const bar = r.int(2, 3);
+  const by = r.int(2, H - bar - 2);
+  g.rect(a, by, W - a - b, bar);
+  for (let i = 0; i < r.int(2, 4); i++) {
+    const left = r.chance(0.5);
+    const y = r.int(1, H - 3);
+    g.rect(left ? 0 : W - 1, y, 1, r.int(1, 2), 0);
+  }
+  if (r.chance(0.5)) g.rect(r.chance(0.5) ? 1 : W - 2, r.int(2, H - 4), 1, 1, 0);
+  return g;
+}
+
+/** Atrium: a courtyard in the middle and wall stubs reaching in from the outside walls. */
+function atrium(r: Rng): Grid {
+  const W = r.int(12, 15), H = r.int(12, 15);
+  const g = new Grid(W, H);
+  g.rect(0, 0, W, H);
+  const cw = r.int(4, W - 7), ch = r.int(3, H - 7);
+  const cx = r.int(3, W - cw - 3), cy = r.int(3, H - ch - 3);
+  g.rect(cx, cy, cw, ch, 0);
+  for (let i = 0; i < r.int(2, 4); i++) {
+    const side = r.int(0, 3);
+    const len = r.int(1, 2);
+    if (side === 0) g.rect(r.int(2, W - 3), 0, 1, len, 0);
+    if (side === 1) g.rect(r.int(2, W - 3), H - len, 1, len, 0);
+    if (side === 2) g.rect(0, r.int(2, H - 3), len, 1, 0);
+    if (side === 3) g.rect(W - len, r.int(2, H - 3), len, 1, 0);
+  }
+  return g;
+}
+
+/** Stepped terraces: a staircase silhouette on two sides and a plinth or two. */
+function terrace(r: Rng): Grid {
+  const W = r.int(11, 14), H = r.int(11, 14);
+  const g = new Grid(W, H);
+  const step = r.int(2, 3);
+  for (let y = 0; y < H; y++) {
+    const inset = Math.min(W - 4, Math.floor(y / step));
+    const outset = Math.min(W - 4, Math.floor((H - 1 - y) / (step + 1)));
+    g.rect(inset, y, Math.max(3, W - inset - outset), 1);
+  }
+  for (let i = 0; i < r.int(1, 2); i++) g.rect(r.int(3, W - 5), r.int(3, H - 5), r.int(1, 2), r.int(1, 2), 0);
+  return g;
+}
+
 export const FAMILIES: Record<Family, (r: Rng) => Grid> = {
   rooms, lshape, ushape, comb, spiral, alcoves, pillars, cross, castle, zigzag, ring, wings,
-  pillarsXL, alcovesXL, roomsXL,
+  pillarsXL, alcovesXL, roomsXL, suites, partitions, hshape, atrium, terrace, suitesXL, partitionsXL,
 };
 
 /** Generate one gallery of a family. Flips/rotates for variety. Returns null if invalid. */

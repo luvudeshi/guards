@@ -25,6 +25,7 @@ src/server/               Hono server (Devvit Web)
 src/client/               splash.html (inline post card) + game.html (expanded game)
 scripts/
   generate-puzzles.ts     procedural galleries + exact optimum → puzzle bank
+  depth.ts                how much thinking a gallery needs (simulated natural play)
   setcover.ts (+ test)    exact minimum set cover (branch and bound)
   shapes.ts, instance.ts  gallery families, candidate spots, set-cover instances
   preview/mock-api.ts     local backend for the browser preview
@@ -152,23 +153,33 @@ with a fake community histogram. Query params: `?n=12` (puzzle number), `?anon=1
 
 ## Puzzle bank (`scripts/generate-puzzles.ts`)
 
-Regenerate it (about 15 minutes for 70 days; deterministic for a given seed):
+Regenerate it (deterministic for a given seed; about 15 minutes for 67 days on 9 worker processes):
 
 ```bash
-npm run generate -- --days 70 --seed 2026
+npm run generate -- --regen 4-70 --workers 9
 ```
 
-1. **Shapes.** Cell grids traced into integer polygons. The families are rooms and corridors, L, U,
-   comb, spiral, alcove halls, pillar halls, cross, castle, zigzag, ring (donut), museum
-   wings, and XL pillar halls and room suites. Sunday "showcase" shapes get some 45° chamfers.
-2. **Exact optimum.** Candidate camera spots are a half-unit grid offset by a quarter unit
+`--regen A-B` rebuilds only those days and keeps the rest of `src/server/data/puzzles.json`
+(days already played keep their floor plan). Leave it out to rebuild all 70 days.
+
+1. **Schedule.** Before anything is generated, each day gets a shape family plus two alternates.
+   Every week uses seven different families, a family never lands on the same weekday two weeks
+   running, and corridor families (spiral, comb, zigzag) are capped at 2, 3 and 4 days in the
+   whole bank and only appear Monday to Wednesday. Because the schedule is fixed up front, days
+   are independent and generate in parallel.
+2. **Shapes.** Cell grids traced into integer polygons. Families: room suites with doorways,
+   open halls with free-standing partition walls, H-plans, atriums with wall stubs, stepped
+   terraces, rooms and corridors, L, U, alcove halls, pillar halls, cross, castle, ring, museum
+   wings, the three corridor families, and XL suites, partition halls, pillar halls and room
+   suites for par-5 days. Thursday and Sunday plans get some 45° chamfers.
+3. **Exact optimum.** Candidate camera spots are a half-unit grid offset by a quarter unit
    (so the optimum never depends on standing exactly on a wall's extension, and a player
    can actually hit it) plus spots tucked into reflex corners. Each spot's coverage of
    the game's sample set becomes a set; `setcover.ts` solves minimum set cover exactly:
    dominated spots and implied samples are pruned, then iterative deepening DFS branches
    on the hardest-to-see sample, with a disjoint-sample lower bound. The result is
    re-verified on the exact samples the game validates against.
-3. **Difficulty by weekday.** Mon Easy (par 2), Tue Easy+ (2), Wed Medium (3), Thu Medium+ (3),
+4. **Difficulty by weekday.** Mon Easy (par 2), Tue Easy+ (2), Wed Medium (3), Thu Medium+ (3),
    Fri Hard (4), Sat Expert (4 or 5 on alternate weeks), Sun Showcase (3–4).
 
 ### Interestingness filter
@@ -177,21 +188,20 @@ For each candidate gallery with the right par:
 
 | Metric | Meaning | Use |
 | --- | --- | --- |
-| freedom | Share of candidate spots that belong to *some* optimal placement (estimated from 80 sampled spots) | High means you can put cameras almost anywhere, which is dull. Hard cap per difficulty (0.45 Easy down to 0.2 Expert; +0.15 for par 5) |
+| depth | Share of natural attempts that do **not** reach par (`scripts/depth.ts`): place cameras biggest-room-first or nooks-first, then drag them to nearby spots whenever that lights more floor, as players do | The main measure of how much thinking a puzzle needs. Each weekday has a target, rising from 0.3 on Monday to 0.85 on Saturday; anything 0.25 below target is rejected |
+| corridor | Share of floor within about one unit of a wall | Corridor plans are solved by pattern ("one camera per bend") rather than thought. Above 0.8 they're only allowed Monday to Wednesday |
+| freedom | Share of candidate spots that belong to *some* optimal placement | High means cameras can go almost anywhere. Capped per weekday |
 | greedyGap | Greedy cover size minus optimum | Above 0 means the "biggest room first" instinct fails |
-| nearMiss | Best coverage reachable with par−1 cameras | High values make "can you do it with one fewer?" tantalising |
-| reflex | Number of reflex corners | Shape richness |
+| nearMiss | Best coverage reachable with par − 1 cameras | High values make "can you do it with one fewer?" tantalising |
 
-`score = 1.6·(1 − freedom) + 0.7·[greedyGap > 0] + 0.6·nearMiss + 0.02·reflex`. The best of
-the first 6 matches wins. A family used in the previous 6 days isn't generated again that week (while the attempt
-budget allows) and loses to any other match, and
-duplicates, more than 44 vertices, or a floor area outside 40–190 are rejected. Par-5
-days draw from the XL families, because plain combs and spirals at that size are just
-"one camera per pocket" (freedom 0.6+).
+`score = 2·(1 − |depth − target|) + 0.8·(1 − freedom) + 0.3·[greedyGap > 0] + 0.4·nearMiss + 0.01·reflex corners`.
+The best of the first 6 matches wins. Duplicates, more than 56 vertices (64 on par-5 days) or a floor
+area outside 40–190 (240 on par-5 days) are rejected. If the scheduled family finds nothing, the
+two alternates are tried.
 
-The bank in the repo keeps days 1–7 from the first run, because those were already posted in the
-playtest subreddit and a post's floor plan must match the bank. Days 8+ come from the run with
-weekly family variety. Regenerating replaces all 70 days, so re-post any days you've already posted.
+The game always loads a day's floor plan from the server's bank. A post's own copy of the plan is
+only used to draw the inline card until the server answers, so regenerating the bank never breaks
+a live post. Players who already played a regenerated day keep their recorded result.
 
 The optimum is exact over the candidate grid. A continuous placement can occasionally
 beat it; the game accepts that, says so, and logs it.
